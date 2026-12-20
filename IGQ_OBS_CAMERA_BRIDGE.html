@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kamera OBS INFORMA IGQ</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0f172a;color:#0f172a;font:16px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh;display:grid;place-items:center;padding:16px}.card{width:min(900px,100%);background:#fff;border-radius:20px;padding:18px;box-shadow:0 20px 60px #0005}.top{display:flex;align-items:center;justify-content:space-between;gap:12px}h1{font-size:22px;margin:0}.sub{color:#475569;font-size:14px}.screen{width:100%;max-height:65vh;background:#000;border-radius:14px;object-fit:contain;margin-top:14px}button{border:0;border-radius:12px;padding:14px 18px;font-weight:800;font-size:15px;cursor:pointer}.primary{background:#1d4ed8;color:#fff}.secondary{background:#e2e8f0;color:#0f172a}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.actions button{flex:1}.status{margin-top:12px;color:#b91c1c;font-size:14px;white-space:pre-wrap}.hint{font-size:12px;color:#64748b;margin-top:10px}button:disabled{opacity:.45;cursor:not-allowed}
+</style>
+</head><body>
+<main class="card">
+ <div class="top"><h1>Ambil Foto Bukti OBS</h1><button class="secondary" onclick="closePage()">Tutup</button></div>
+ <p class="sub">Kamera dibuka pada halaman mandiri. Izinkan akses kamera saat browser memintanya.</p>
+ <video id="video" class="screen" autoplay playsinline muted></video><canvas id="canvas" hidden></canvas>
+ <div class="actions"><button id="start" class="primary" onclick="startCamera()">Aktifkan Kamera</button><button id="capture" class="primary" disabled onclick="capturePhoto()">Ambil Foto</button><button class="secondary" onclick="switchCamera()">Ganti Kamera</button></div>
+ <div id="status" class="status" role="status">Siap meminta izin kamera.</div>
+ <p class="hint">Jika kamera tidak muncul: pastikan halaman dibuka melalui HTTPS, izin kamera diizinkan, webcam terhubung, dan tidak sedang digunakan aplikasi lain.</p>
+</main>
+<script>
+const params=new URLSearchParams(location.search),key=params.get('key')||'',returnOrigin=params.get('origin')||'';
+const video=document.getElementById('video'),statusEl=document.getElementById('status'),captureBtn=document.getElementById('capture');
+let stream=null,facing='environment';
+function say(t){statusEl.textContent=t;}
+async function stop(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}video.srcObject=null;captureBtn.disabled=true;}
+async function startCamera(){
+ if(!key||!returnOrigin){say('Parameter sesi tidak lengkap. Tutup kamera dan buka ulang dari checklist OBS.');return;}
+ if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){say('Browser ini tidak mendukung kamera live pada halaman ini. Gunakan browser modern melalui HTTPS.');return;}
+ try{await stop();say('Meminta izin kamera...');stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1600},height:{ideal:1200}}});video.srcObject=stream;await video.play();captureBtn.disabled=false;say('Kamera aktif. Arahkan kamera lalu tekan Ambil Foto.');}
+ catch(e){let m='Kamera gagal dibuka.';if(e.name==='NotAllowedError'||e.name==='PermissionDeniedError')m='Izin kamera ditolak. Izinkan Camera pada pengaturan situs/browser.';else if(e.name==='NotFoundError')m='Kamera/webcam tidak ditemukan.';else if(e.name==='NotReadableError')m='Kamera sedang digunakan aplikasi lain. Tutup aplikasi tersebut.';say(m+' ('+(e.name||'Error')+')');}
+}
+async function switchCamera(){facing=facing==='environment'?'user':'environment';await startCamera();}
+function capturePhoto(){
+ if(!stream||!video.videoWidth){say('Kamera belum aktif.');return;}
+ const max=1600,scale=Math.min(1,max/Math.max(video.videoWidth,video.videoHeight));const c=document.getElementById('canvas');c.width=Math.round(video.videoWidth*scale);c.height=Math.round(video.videoHeight*scale);c.getContext('2d').drawImage(video,0,0,c.width,c.height);const dataUrl=c.toDataURL('image/jpeg',.78);
+ if(!/^data:image\/jpeg;base64,/.test(dataUrl)){say('Foto tidak valid.');return;}
+ try{if(!window.opener||window.opener.closed)throw new Error('Halaman IGQ asal tidak ditemukan. Jangan tutup tab IGQ.');window.opener.postMessage({type:'IGQ_OBS_CAMERA_CAPTURE',key,dataUrl},returnOrigin);say('Foto dikirim kembali ke IGQ.');setTimeout(async()=>{await stop();window.close();},500);}catch(e){say(e.message||'Foto gagal dikirim kembali ke IGQ.');}
+}
+async function closePage(){await stop();window.close();}
+window.addEventListener('pagehide',stop);
+</script></body></html>
